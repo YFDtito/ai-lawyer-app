@@ -1,0 +1,60 @@
+name: Deploy AI Lawyer App
+
+# This GitHub Actions workflow builds and deploys the AI‑driven legal assistant.
+# It triggers on pushes to the `main` branch.  You must add a secret called
+# `CLOUDFLARE_API_TOKEN` with permissions to deploy Cloudflare Workers and Pages.
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      # Check out the repository contents
+      - name: Checkout repository
+        uses: actions/checkout@v3
+
+      # Set up Node.js for the workers and Next.js builds
+      - name: Setup Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: 18
+
+      # Install Cloudflare Wrangler globally
+      - name: Install wrangler
+        run: npm install -g wrangler
+
+      # Install project dependencies if any (optional)
+      - name: Install dependencies
+        run: |
+          if [ -f package.json ]; then
+            npm ci
+          fi
+
+      # Deploy the Next.js UI to Cloudflare Pages
+      - name: Deploy UI to Cloudflare Pages
+        run: |
+          # Ensure the build output exists; adjust the path if your UI lives elsewhere
+          if [ -d ai-lawyer-ui/.vercel/output/static ]; then
+            wrangler pages deploy ai-lawyer-ui/.vercel/output/static \
+              --project-name ai-lawyer-ui \
+              --branch main \
+              --token ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          else
+            echo "UI build output not found; skipping Pages deployment"
+          fi
+
+      # Deploy the API worker to Cloudflare Workers
+      - name: Deploy API Worker
+        run: |
+          if [ -f ai-lawyer-api/wrangler.toml ]; then
+            wrangler deploy \
+              --config ai-lawyer-api/wrangler.toml \
+              --name ai-lawyer-api \
+              --token ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          else
+            echo "Worker config not found; skipping API deployment"
+          fi

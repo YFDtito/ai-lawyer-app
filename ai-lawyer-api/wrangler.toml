@@ -1,0 +1,33 @@
+name = "ai-lawyer-api"
+main = "src/index.ts"
+compatibility_date = "2024-09-23"
+compatibility_flags = ["nodejs_compat"]
+
+# D1 database (update database_id after running `wrangler d1 create ai_lawyer_db`)
+[[d1_databases]]
+binding = "DB"
+database_name = "ai_lawyer_db"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+# R2 bucket for uploaded evidence and generated filings
+[[r2_buckets]]
+binding = "EVIDENCE"
+bucket_name = "ai-lawyer-evidence"
+
+# Vectorize index for case / document embeddings (768-dim bge-base-en-v1.5)
+[[vectorize]]
+binding = "CASES"
+index_name = "cases-index"
+
+# Workers AI binding
+[ai]
+binding = "AI"
+
+# Public vars (override per environment). Secrets (e.g. COURTLISTENER_TOKEN)
+# should be set with `wrangler secret put`.
+[vars]
+DEFAULT_JURISDICTION = "la"
+EMBEDDING_MODEL = "@cf/baai/bge-base-en-v1.5"
+CHAT_MODEL = "@cf/meta/llama-3.1-8b-instruct"
+ALLOWED_ORIGIN = "*"

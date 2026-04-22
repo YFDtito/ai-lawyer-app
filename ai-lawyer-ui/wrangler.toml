@@ -1,0 +1,12 @@
+name = "ai-lawyer-ui"
+compatibility_date = "2024-09-23"
+compatibility_flags = ["nodejs_compat"]
+pages_build_output_dir = ".vercel/output/static"
+
+# Optional: service binding to the API worker (uncomment once deployed)
+# [[services]]
+# binding = "API"
+# service = "ai-lawyer-api"
+
+[vars]
+NEXT_PUBLIC_API_BASE = "https://ai-lawyer-api.example.workers.dev"

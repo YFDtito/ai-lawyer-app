@@ -1,60 +1,80 @@
 name: Deploy AI Lawyer App
 
-# This GitHub Actions workflow builds and deploys the AI‑driven legal assistant.
-# It triggers on pushes to the `main` branch.  You must add a secret called
-# `CLOUDFLARE_API_TOKEN` with permissions to deploy Cloudflare Workers and Pages.
+# This workflow builds and deploys the AI-driven legal assistant.
+# Requires a secret named `CLOUDFLARE_API_TOKEN` with permissions to deploy
+# Workers, Pages, D1, R2, and Vectorize. Optionally set `CLOUDFLARE_ACCOUNT_ID`.
 
 on:
   push:
     branches:
       - main
+  workflow_dispatch:
+
+env:
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
 jobs:
-  build-and-deploy:
+  api:
+    name: Deploy API Worker
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ai-lawyer-api
     steps:
-      # Check out the repository contents
-      - name: Checkout repository
-        uses: actions/checkout@v3
+      - uses: actions/checkout@v4
 
-      # Set up Node.js for the workers and Next.js builds
       - name: Setup Node.js
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
-          node-version: 18
+          node-version: 20
+          cache: npm
+          cache-dependency-path: ai-lawyer-api/package-lock.json
 
-      # Install Cloudflare Wrangler globally
-      - name: Install wrangler
-        run: npm install -g wrangler
-
-      # Install project dependencies if any (optional)
       - name: Install dependencies
         run: |
-          if [ -f package.json ]; then
+          if [ -f package-lock.json ]; then
             npm ci
+          else
+            npm install
           fi
 
-      # Deploy the Next.js UI to Cloudflare Pages
-      - name: Deploy UI to Cloudflare Pages
+      - name: Typecheck
+        run: npm run typecheck --if-present
+
+      - name: Apply D1 migrations
+        run: npx wrangler d1 migrations apply ai_lawyer_db --remote
+        continue-on-error: true
+
+      - name: Deploy Worker
+        run: npx wrangler deploy
+
+  ui:
+    name: Deploy UI to Cloudflare Pages
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ai-lawyer-ui
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: ai-lawyer-ui/package-lock.json
+
+      - name: Install dependencies
         run: |
-          # Ensure the build output exists; adjust the path if your UI lives elsewhere
-          if [ -d ai-lawyer-ui/.vercel/output/static ]; then
-            wrangler pages deploy ai-lawyer-ui/.vercel/output/static \
-              --project-name ai-lawyer-ui \
-              --branch main \
-              --token ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          if [ -f package-lock.json ]; then
+            npm ci
           else
-            echo "UI build output not found; skipping Pages deployment"
+            npm install
           fi
 
-      # Deploy the API worker to Cloudflare Workers
-      - name: Deploy API Worker
-        run: |
-          if [ -f ai-lawyer-api/wrangler.toml ]; then
-            wrangler deploy \
-              --config ai-lawyer-api/wrangler.toml \
-              --name ai-lawyer-api \
-              --token ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          else
-            echo "Worker config not found; skipping API deployment"
-          fi
+      - name: Build for Cloudflare Pages
+        run: npm run pages:build
+
+      - name: Deploy to Pages
+        run: npx wrangler pages deploy .vercel/output/static --project-name ai-lawyer-ui --branch main
